@@ -40,9 +40,10 @@ export class ScreenSampler {
     let pixelMap: image.PixelMap | null = null;
     try {
       // displayId 0 = primary screen. The desktop build uses one screen too.
-      pixelMap = await screenshot.capture({ displayId: 0, rotation: image.ImageRotation.ROTATION_0 });
-      const width: number = pixelMap.getImageInfo().size.width;
-      const height: number = pixelMap.getImageInfo().size.height;
+      pixelMap = await screenshot.capture({ displayId: 0 });
+      const info: image.ImageInfo = await pixelMap.getImageInfo();
+      const width: number = info.size.width;
+      const height: number = info.size.height;
       const buffer: ArrayBuffer = new ArrayBuffer(pixelMap.getPixelBytesNumber());
       await pixelMap.readPixelsToBuffer(buffer);
       // HarmonyOS PixelMap is BGRA_8888; Frame in the shared Rust core expects BGRA.

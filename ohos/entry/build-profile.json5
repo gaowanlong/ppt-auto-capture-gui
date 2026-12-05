@@ -1,6 +1,10 @@
 {
   "apiType": "stageMode",
-  "buildOption": {},
+  "buildOption": {
+    "nativeLib": {
+      "collectAllLibs": true
+    }
+  },
   "buildOptionSet": [
     {
       "name": "release",

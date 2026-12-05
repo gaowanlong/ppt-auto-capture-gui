@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { fileShare, fs, picker } from '@kit.CoreFileKit';
+import { fileIo, fileShare, picker } from '@kit.CoreFileKit';
 
 /** Where journals, screenshots and generated decks live inside the app sandbox. */
 export function sessionRoot(context: common.UIAbilityContext): string {
@@ -13,7 +13,7 @@ export function exportRoot(context: common.UIAbilityContext): string {
 
 export function ensureDirectory(path: string): void {
   try {
-    fs.mkdirSync(path);
+    fileIo.mkdirSync(path);
   } catch (error) {
     // Already exists is the normal case.
   }
@@ -30,7 +30,11 @@ export async function chooseOutputFolder(context: common.UIAbilityContext): Prom
     throw new Error('No folder selected');
   }
   try {
-    await fileShare.persistPermission([uris[0]]);
+    const policy: fileShare.PolicyInfo = {
+      uri: uris[0],
+      operationMode: fileShare.OperationMode.READ_MODE | fileShare.OperationMode.WRITE_MODE
+    };
+    await fileShare.persistPermission([policy]);
   } catch (error) {
     // Picker access still works for this session; persistence is best-effort.
     console.error(`persistPermission failed: ${JSON.stringify(error)}`);
@@ -40,18 +44,21 @@ export async function chooseOutputFolder(context: common.UIAbilityContext): Prom
 
 /** Copy a sandbox file to a Picker-granted URI, so the user can find the PPTX. */
 export function copyToUri(sourcePath: string, targetUri: string): void {
-  const input = fs.openSync(sourcePath, fs.OpenMode.READ_ONLY);
-  const bytes = new ArrayBuffer(1024 * 1024);
-  const output = fs.openSync(targetUri, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+  const input = fileIo.openSync(sourcePath, fileIo.OpenMode.READ_ONLY);
+  const buffer: ArrayBuffer = new ArrayBuffer(1024 * 1024);
+  const output = fileIo.openSync(
+    targetUri,
+    fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
+  );
   try {
-    let read: number = fs.readSync(input.fd, bytes);
+    let read: number = fileIo.readSync(input.fd, buffer);
     while (read > 0) {
-      fs.writeSync(output.fd, bytes, 0, read);
-      read = fs.readSync(input.fd, bytes);
+      fileIo.writeSync(output.fd, buffer, { offset: 0, length: read });
+      read = fileIo.readSync(input.fd, buffer);
     }
   } finally {
-    fs.closeSync(input);
-    fs.closeSync(output);
+    fileIo.closeSync(input);
+    fileIo.closeSync(output);
   }
 }
 
@@ -77,7 +84,7 @@ export async function saveAsUri(
 export function readSettings(context: common.UIAbilityContext): string {
   const path: string = `${context.filesDir}/settings.json`;
   try {
-    return fs.readTextSync(path);
+    return fileIo.readTextSync(path);
   } catch (error) {
     return '';
   }
@@ -86,12 +93,16 @@ export function readSettings(context: common.UIAbilityContext): string {
 export function writeSettings(context: common.UIAbilityContext, json: string): void {
   const path: string = `${context.filesDir}/settings.json`;
   try {
-    fs.writeTextSync(path, json);
+    const file = fileIo.openSync(
+      path,
+      fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC
+    );
+    try {
+      fileIo.writeSync(file.fd, json);
+    } finally {
+      fileIo.closeSync(file);
+    }
   } catch (error) {
-    hilogWarning(`settings save failed: ${JSON.stringify(error)}`);
+    console.error(`settings save failed: ${JSON.stringify(error)}`);
   }
-}
-
-function hilogWarning(message: string): void {
-  console.error(message);
 }

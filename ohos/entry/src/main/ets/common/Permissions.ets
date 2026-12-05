@@ -1,6 +1,6 @@
-import { abilityAccessCtrl, bundleManager, common } from '@kit.AbilityKit';
+import { abilityAccessCtrl, bundleManager, common, Permissions } from '@kit.AbilityKit';
 
-const CAPTURE_PERMISSION: string = 'ohos.permission.CUSTOM_SCREEN_CAPTURE';
+const CAPTURE_PERMISSION: Permissions = 'ohos.permission.CUSTOM_SCREEN_CAPTURE';
 
 /**
  * Silent check. Must never be used to *request* permission: this call has no

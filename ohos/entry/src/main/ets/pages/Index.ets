@@ -15,6 +15,24 @@ interface ActivityEntry {
   message: string;
 }
 
+@Extend(Column)
+function cardStyle(dark: boolean) {
+  .width('100%')
+  .padding(16)
+  .margin({ bottom: 12 })
+  .backgroundColor(dark ? '#202124' : '#FFFFFF')
+  .borderRadius(14)
+  .border({ width: 1, color: dark ? '#3C4043' : '#E8EAED' })
+}
+
+@Extend(Text)
+function sectionTitleStyle(dark: boolean) {
+  .fontSize(18)
+  .fontWeight(FontWeight.Medium)
+  .fontColor(dark ? '#E8EAED' : '#202124')
+  .margin({ bottom: 12 })
+}
+
 @Component
 struct NavItem {
   label: string = '';
@@ -30,7 +48,7 @@ struct NavItem {
         .layoutWeight(1)
     }
     .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-    .backgroundColor(this.selected ? '#E8F0FE' : Color.Transparent)
+    .backgroundColor(this.selected ? '#E8F0FE' : '#00000000')
     .borderRadius(10)
     .onClick(this.onClickAction)
   }
@@ -57,7 +75,8 @@ struct Index {
   @State private skippedPages: number = 0;
   @State private activity: ActivityEntry[] = [];
 
-  private context: common.UIAbilityContext | null = AppStorage.get('appContext') as common.UIAbilityContext;
+  private context: common.UIAbilityContext | null =
+    AppStorage.get<common.UIAbilityContext>('appContext') ?? null;
   private sampler: ScreenSampler = new ScreenSampler();
   private session: SessionHandle | null = null;
   private outputFilename: string = `ppt-capture-${Date.now()}.pptx`;
@@ -69,28 +88,43 @@ struct Index {
   }
 
   private restoreSettings(): void {
-    const json: string = readSettings(this.context);
+    const ctx = this.context;
+    if (ctx === null) {
+      return;
+    }
+    const json: string = readSettings(ctx);
     if (json.length === 0) {
       return;
     }
     try {
       const parsed = JSON.parse(json) as Record<string, Object>;
-      this.sampleIntervalMs = Number(parsed['sampleIntervalMs'] ?? 200);
-      const nested = parsed['settings'] as CaptureSettings;
-      if (nested !== undefined) {
-        this.settings = nested;
+      const interval = parsed['sampleIntervalMs'];
+      if (typeof interval === 'number' && interval > 0) {
+        this.sampleIntervalMs = interval;
       }
-      this.outputFolderUri = String(parsed['outputFolderUri'] ?? '');
+      const nested = parsed['settings'];
+      if (nested !== undefined && nested !== null) {
+        this.settings = nested as CaptureSettings;
+      }
+      const folder = parsed['outputFolderUri'];
+      if (typeof folder === 'string') {
+        this.outputFolderUri = folder;
+      }
+      const theme = parsed['dark'];
+      if (typeof theme === 'boolean') {
+        this.dark = theme;
+      }
     } catch (error) {
       this.log('warn', 'Saved settings could not be read');
     }
   }
 
   private persistSettings(): void {
-    if (this.context === null) {
+    const ctx = this.context;
+    if (ctx === null) {
       return;
     }
-    writeSettings(this.context, JSON.stringify({
+    writeSettings(ctx, JSON.stringify({
       sampleIntervalMs: this.sampleIntervalMs,
       settings: this.settings,
       outputFolderUri: this.outputFolderUri,
@@ -105,20 +139,22 @@ struct Index {
   }
 
   private async enablePermission(): Promise<void> {
-    if (this.context === null) {
+    const ctx = this.context;
+    if (ctx === null) {
       return;
     }
-    const granted: boolean = await requestCapturePermission(this.context);
+    const granted: boolean = await requestCapturePermission(ctx);
     this.permGranted = granted;
     this.log(granted ? 'info' : 'warn', granted ? 'Screen capture permission granted' : 'Screen capture permission denied');
   }
 
   private async chooseFolder(): Promise<void> {
-    if (this.context === null) {
+    const ctx = this.context;
+    if (ctx === null) {
       return;
     }
     try {
-      this.outputFolderUri = await chooseOutputFolder(this.context);
+      this.outputFolderUri = await chooseOutputFolder(ctx);
       this.persistSettings();
       this.log('info', 'Output folder selected and saved');
     } catch (error) {
@@ -127,16 +163,17 @@ struct Index {
   }
 
   private async startRecording(): Promise<void> {
-    if (this.context === null) {
+    const ctx = this.context;
+    if (ctx === null) {
       return;
     }
     if (!this.permGranted) {
       this.log('warn', 'Grant screen capture permission first');
       return;
     }
-    const root: string = sessionRoot(this.context);
+    const root: string = sessionRoot(ctx);
     ensureDirectory(root);
-    ensureDirectory(exportRoot(this.context));
+    ensureDirectory(exportRoot(ctx));
     this.outputFilename = `ppt-capture-${Date.now()}.pptx`;
     const handle = new SessionHandle(root, this.outputFilename, '16:9', 'fit', this.settings);
     const error: string = handle.initError();
@@ -148,7 +185,7 @@ struct Index {
     this.savedPages = 0;
     this.skippedPages = 0;
     this.recording = true;
-    await this.sampler.start(this.context, this.sampleIntervalMs, async (data: Uint8Array, width: number, height: number) => {
+    await this.sampler.start(ctx, this.sampleIntervalMs, async (data: Uint8Array, width: number, height: number) => {
       const outcome: FrameStatus = handle.pushFrame(data, width, height, Date.now());
       this.savedPages = outcome.savedPages;
       this.skippedPages = outcome.skippedPages;
@@ -163,6 +200,7 @@ struct Index {
     if (this.session === null) {
       return;
     }
+    const ctx = this.context;
     await this.sampler.stop();
     this.recording = false;
     try {
@@ -170,8 +208,8 @@ struct Index {
       this.savedPages = report.published;
       this.skippedPages = report.skipped;
       this.log('info', `PPTX generated: ${report.published} slides`);
-      if (this.outputFolderUri.length > 0 && report.decks.length > 0) {
-        const targetUri: string = await saveAsUri(this.context, this.outputFolderUri, this.outputFilename);
+      if (ctx !== null && this.outputFolderUri.length > 0 && report.decks.length > 0) {
+        const targetUri: string = await saveAsUri(ctx, this.outputFolderUri, this.outputFilename);
         copyToUri(report.decks[0], targetUri);
         this.log('info', `Exported to ${targetUri}`);
       }
@@ -182,13 +220,17 @@ struct Index {
   }
 
   private async trimExistingDeck(): Promise<void> {
+    const ctx = this.context;
+    if (ctx === null) {
+      return;
+    }
     this.log('info', 'Choose a PPTX to trim');
     try {
       const pickerResult: string[] = await this.selectPptx();
       if (pickerResult.length === 0) {
         return;
       }
-      const result: TrimStatus = trimDeck(pickerResult[0], exportRoot(this.context), 'fill');
+      const result: TrimStatus = trimDeck(pickerResult[0], exportRoot(ctx), 'fill');
       this.log('info', `Trimmed ${result.cropped}/${result.slides} slides: ${result.output}`);
     } catch (error) {
       this.log('warn', `Trim failed: ${JSON.stringify(error)}`);
@@ -196,53 +238,41 @@ struct Index {
   }
 
   private async selectPptx(): Promise<string[]> {
-    const documentPicker = new picker.DocumentViewPicker(this.context);
+    const ctx = this.context;
+    if (ctx === null) {
+      return [];
+    }
+    const documentPicker = new picker.DocumentViewPicker(ctx);
     const options = new picker.DocumentSelectOptions();
     options.maxSelectNumber = 1;
     options.fileSuffixFilters = ['PPTX|.pptx'];
     return await documentPicker.select(options);
   }
 
-  private card(content: () => void): void {
+  @Builder
+  private recordView() {
     Column() {
-      content();
-    }
-    .width('100%')
-    .padding(16)
-    .margin({ bottom: 12 })
-    .backgroundColor(this.dark ? '#202124' : Color.White)
-    .borderRadius(14)
-    .border({ width: 1, color: this.dark ? '#3C4043' : '#E8EAED' })
-  }
-
-  private sectionTitle(text: string): void {
-    Text(text)
-      .fontSize(18)
-      .fontWeight(FontWeight.Medium)
-      .fontColor(this.dark ? '#E8EAED' : '#202124')
-      .margin({ bottom: 12 })
-  }
-
-  private recordView(): void {
-    this.card(() => {
-      this.sectionTitle('Screen capture permission');
+      Text('Screen capture permission').sectionTitleStyle(this.dark);
       Row() {
         Text(this.permGranted ? 'Granted' : 'Not granted')
           .fontSize(14)
           .fontColor(this.permGranted ? '#188038' : '#C5221F')
           .layoutWeight(1);
         Button(this.permGranted ? 'Refresh' : 'Grant')
-          .onClick(() => { void this.enablePermission(); });
+          .onClick(() => {
+            this.enablePermission();
+          });
       }
       .width('100%');
       Text('Full screen (primary display) is captured. The app window is minimized while recording.')
         .fontSize(12)
         .fontColor(this.dark ? '#9AA0A6' : '#5F6368')
         .margin({ top: 8 });
-    });
+    }
+    .cardStyle(this.dark);
 
-    this.card(() => {
-      this.sectionTitle('Recording');
+    Column() {
+      Text('Recording').sectionTitleStyle(this.dark);
       Row() {
         Text(`Screenshots: ${this.savedPages}`).fontSize(14).layoutWeight(1);
         Text(`Skipped: ${this.skippedPages}`).fontSize(14).layoutWeight(1);
@@ -251,10 +281,15 @@ struct Index {
       Row() {
         Button('Start')
           .enabled(!this.recording && this.permGranted)
-          .onClick(() => { void this.startRecording(); });
+          .margin({ right: 8 })
+          .onClick(() => {
+            this.startRecording();
+          });
         Button('Stop')
           .enabled(this.recording)
-          .onClick(() => { void this.stopRecording(); });
+          .onClick(() => {
+            this.stopRecording();
+          });
       }
       .width('100%')
       .margin({ top: 12 });
@@ -262,33 +297,37 @@ struct Index {
         .fontSize(13)
         .fontColor(this.dark ? '#9AA0A6' : '#5F6368')
         .margin({ top: 10 });
-    });
+    }
+    .cardStyle(this.dark);
 
-    this.card(() => {
-      this.sectionTitle('Activity');
+    Column() {
+      Text('Activity').sectionTitleStyle(this.dark);
       List() {
-        ForEach(this.activity, (entry: ActivityEntry) => {
+        ForEach(this.activity, (entry: ActivityEntry, index: number) => {
           ListItem() {
             Text(`${entry.level.toUpperCase()}  ${entry.message}`)
               .fontSize(12)
               .fontColor(entry.level === 'warn' ? '#C5221F' : (this.dark ? '#E8EAED' : '#3C4043'));
           }
-        }, (entry: ActivityEntry) => entry.message);
+        }, (entry: ActivityEntry, index: number) => `${index}-${entry.message}`);
       }
       .height(180);
-    });
+    }
+    .cardStyle(this.dark);
   }
 
-  private settingsView(): void {
-    this.card(() => {
-      this.sectionTitle('Capture settings');
+  @Builder
+  private settingsView() {
+    Column() {
+      Text('Capture settings').sectionTitleStyle(this.dark);
       Row() {
         Text('Sample interval (ms)').fontSize(14).layoutWeight(1);
         TextInput({ text: `${this.sampleIntervalMs}` })
           .width(100)
           .type(InputType.Number)
           .onChange((value: string) => {
-            this.sampleIntervalMs = Number(value) > 0 ? Number(value) : 200;
+            const parsed = Number(value);
+            this.sampleIntervalMs = parsed > 0 ? parsed : 200;
             this.persistSettings();
           });
       }
@@ -299,7 +338,14 @@ struct Index {
           .width(100)
           .type(InputType.Number)
           .onChange((value: string) => {
-            this.settings.stabilityFrames = Number(value) > 0 ? Number(value) : 2;
+            const parsed = Number(value);
+            this.settings = {
+              stabilityFrames: parsed > 0 ? parsed : 2,
+              animationTimeoutMs: this.settings.animationTimeoutMs,
+              changeThreshold: this.settings.changeThreshold,
+              blackThreshold: this.settings.blackThreshold,
+              filterDuplicates: this.settings.filterDuplicates
+            };
             this.persistSettings();
           });
       }
@@ -311,7 +357,14 @@ struct Index {
           .width(100)
           .type(InputType.Number)
           .onChange((value: string) => {
-            this.settings.animationTimeoutMs = Number(value) > 0 ? Number(value) : 10000;
+            const parsed = Number(value);
+            this.settings = {
+              stabilityFrames: this.settings.stabilityFrames,
+              animationTimeoutMs: parsed > 0 ? parsed : 10000,
+              changeThreshold: this.settings.changeThreshold,
+              blackThreshold: this.settings.blackThreshold,
+              filterDuplicates: this.settings.filterDuplicates
+            };
             this.persistSettings();
           });
       }
@@ -321,7 +374,13 @@ struct Index {
         Text('Duplicate filtering').fontSize(14).layoutWeight(1);
         Toggle({ type: ToggleType.Switch, isOn: this.settings.filterDuplicates })
           .onChange((isOn: boolean) => {
-            this.settings.filterDuplicates = isOn;
+            this.settings = {
+              stabilityFrames: this.settings.stabilityFrames,
+              animationTimeoutMs: this.settings.animationTimeoutMs,
+              changeThreshold: this.settings.changeThreshold,
+              blackThreshold: this.settings.blackThreshold,
+              filterDuplicates: isOn
+            };
             this.persistSettings();
           });
       }
@@ -331,12 +390,14 @@ struct Index {
         .fontSize(12)
         .fontColor(this.dark ? '#9AA0A6' : '#5F6368')
         .margin({ top: 10 });
-    });
+    }
+    .cardStyle(this.dark);
   }
 
-  private appearanceView(): void {
-    this.card(() => {
-      this.sectionTitle('Appearance');
+  @Builder
+  private appearanceView() {
+    Column() {
+      Text('Appearance').sectionTitleStyle(this.dark);
       Row() {
         Text('Dark theme').fontSize(14).layoutWeight(1);
         Toggle({ type: ToggleType.Switch, isOn: this.dark })
@@ -350,29 +411,37 @@ struct Index {
         .fontSize(12)
         .fontColor(this.dark ? '#9AA0A6' : '#5F6368')
         .margin({ top: 10 });
-    });
+    }
+    .cardStyle(this.dark);
   }
 
-  private trimView(): void {
-    this.card(() => {
-      this.sectionTitle('Trim an existing PPTX');
+  @Builder
+  private trimView() {
+    Column() {
+      Text('Trim an existing PPTX').sectionTitleStyle(this.dark);
       Text('Choose a deck; black borders and stable toolbars are trimmed. Original file is not modified.')
         .fontSize(13)
         .fontColor(this.dark ? '#9AA0A6' : '#5F6368');
       Button('Choose PPTX and trim')
         .margin({ top: 12 })
-        .onClick(() => { void this.trimExistingDeck(); });
-    });
+        .onClick(() => {
+          this.trimExistingDeck();
+        });
+    }
+    .cardStyle(this.dark);
 
-    this.card(() => {
-      this.sectionTitle('Output folder');
+    Column() {
+      Text('Output folder').sectionTitleStyle(this.dark);
       Text(this.outputFolderUri.length > 0 ? this.outputFolderUri : 'No folder selected')
         .fontSize(12)
         .fontColor(this.dark ? '#9AA0A6' : '#5F6368');
       Button('Choose folder')
         .margin({ top: 12 })
-        .onClick(() => { void this.chooseFolder(); });
-    });
+        .onClick(() => {
+          this.chooseFolder();
+        });
+    }
+    .cardStyle(this.dark);
   }
 
   build() {
@@ -405,14 +474,13 @@ struct Index {
           }
         }
         .width('100%')
-        .padding(20)
+        .padding(20);
       }
       .layoutWeight(1)
       .height('100%')
-      .backgroundColor(this.dark ? '#1F1F1F' : Color.White)
+      .backgroundColor(this.dark ? '#1F1F1F' : '#FFFFFF');
     }
     .width('100%')
-    .height('100%')
-    .fontFamily('HarmonyOS Sans SC')
+    .height('100%');
   }
 }

@@ -12,6 +12,11 @@ ppt-auto-capture-config.json
 # HarmonyOS build outputs
 /ohos/rust_core/target/
 /ohos/entry/build/
-/ohos/entry/src/main/libs/arm64-v8a/*.so
+/ohos/entry/libs/arm64-v8a/*.so
+/ohos/entry/src/main/libs/
+/.hvigor/
 /ohos/.hvigor/
 /ohos/node_modules/
+/ohos/oh_modules/
+/ohos/entry/oh_modules/
+/ohos/local.properties

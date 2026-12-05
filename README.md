@@ -242,17 +242,37 @@ HarmonyOS applies two platform constraints the desktop build never sees:
 
 ### Build and debug
 
+Tested with **DevEco Studio 6.1.1 (SDK API 24)**. The project targets
+`6.1.1(24)` and stays compatible down to `5.0.2(14)`.
+
 ```bash
-export OHOS_SDK=/path/to/ohos-sdk      # contains darwin/native or linux/native
-bash scripts/build-ohos.sh             # NAPI .so + (if hvigorw is present) HAP
+bash scripts/build-ohos.sh
 ```
 
-Without `hvigorw`, open `ohos/` in DevEco Studio, let it generate the debug
-signature, and run **Build > Build HAP(s)**. Install on the 2in1 device with
+The script finds the SDK inside the DevEco app bundle. Set `DEVECO_SDK_HOME` to
+the SDK root (the directory that contains `default/`) when it lives elsewhere.
+
+It performs three steps:
+
+1. cross-compiles the shared Rust core to `aarch64-unknown-linux-ohos` with the
+   NDK linker from the SDK;
+2. copies `libppt_capture_ohos_core.so` into `ohos/entry/libs/arm64-v8a/` —
+   the module-level `libs` directory is what hvigor packages, and a `.so` under
+   `src/main/libs` is silently left out of the HAP;
+3. runs `hvigorw assembleHap --mode module -p product=default -p buildMode=debug`
+   and reports `entry/build/default/outputs/default/entry-default-unsigned.hap`.
+
+Node and Java come from the DevEco bundle when they are not on `PATH`.
+`ohos/local.properties` may point `sdk.dir` at the SDK for IDE use and is
+git-ignored.
+
+The plain build produces an **unsigned** HAP. To install on a 2in1 device, open
+`ohos/` in DevEco Studio, let **Project Structure → Signing Configs** generate
+the debug certificate, then **Build → Build HAP(s)** and
 `hdc install <.../entry-default-signed.hap>`. No release certificate is needed
 for a locally debuggable HAP; store submission still needs a real signing
-profile. The desktop release workflow is unchanged — the HAP is not published
-as a GitHub Release asset.
+profile. The desktop release workflow is unchanged — the HAP is not published as
+a GitHub Release asset.
 
 ### Verify on a HarmonyOS PC
 
