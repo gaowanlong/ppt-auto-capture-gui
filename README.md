@@ -266,13 +266,31 @@ Node and Java come from the DevEco bundle when they are not on `PATH`.
 `ohos/local.properties` may point `sdk.dir` at the SDK for IDE use and is
 git-ignored.
 
-The plain build produces an **unsigned** HAP. To install on a 2in1 device, open
-`ohos/` in DevEco Studio, let **Project Structure → Signing Configs** generate
-the debug certificate, then **Build → Build HAP(s)** and
-`hdc install <.../entry-default-signed.hap>`. No release certificate is needed
-for a locally debuggable HAP; store submission still needs a real signing
-profile. The desktop release workflow is unchanged — the HAP is not published as
-a GitHub Release asset.
+The plain build produces an **unsigned** HAP. `build-ohos.sh` hands it to
+`scripts/sign-ohos.sh` automatically once signing material exists:
+
+```bash
+bash scripts/sign-ohos.sh                     # sign and verify
+bash scripts/sign-ohos.sh --install           # sign, then hdc install
+bash scripts/sign-ohos.sh --publish v2.16.0   # attach the HAP to a GitHub release
+```
+
+The script searches `ohos/signing/` and `~/.ohos/config` (where DevEco's
+**Project Structure → Signing Configs → Automatically generate signature**
+writes its files), detects the key alias and signature algorithm, and fails
+loudly if `verify-app` does not pass.
+
+A **debug** profile is bound to the device UDIDs it was issued for, so that
+package only installs on the machine it was generated on. Sharing a downloadable
+build needs a **release** certificate from AppGallery Connect — a release
+profile has no device list and installs on any HarmonyOS PC with developer mode
+on. Both routes, including the CSR and keystore commands, are in
+[`docs/ohos-signing.md`](docs/ohos-signing.md).
+
+Hosted CI cannot sign this package: the HarmonyOS SDK is not publicly
+redistributable, so the build and the signature both have to run on a machine
+with DevEco installed. `--publish` uploads the locally signed HAP to the release
+so everyone else downloads it instead of building it.
 
 ### Verify on a HarmonyOS PC
 

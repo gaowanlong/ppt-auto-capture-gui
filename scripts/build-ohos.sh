@@ -99,7 +99,16 @@ if [[ -n "$HVIGOR" ]]; then
   HAP="$OHOS_DIR/entry/build/default/outputs/default/entry-default-unsigned.hap"
   if [[ -f "$HAP" ]]; then
     echo "==> Unsigned HAP: $HAP"
-    echo "    Sign it in DevEco Studio (Project Structure > Signing Configs) before installing."
+    # Sign when material exists; a missing certificate is a normal state for a
+    # fresh checkout, so it must not fail the build.
+    if bash "$ROOT/scripts/sign-ohos.sh" --hap "$HAP"; then
+      :
+    else
+      echo "==> Left unsigned: no usable certificate yet."
+      echo "    DevEco: Project Structure > Signing Configs > Automatically generate signature"
+      echo "    Then:   bash scripts/sign-ohos.sh"
+      echo "    Guide:  docs/ohos-signing.md"
+    fi
   fi
 else
   echo "hvigorw not found. Open $OHOS_DIR in DevEco Studio and run 'Build > Build HAP(s)'." >&2

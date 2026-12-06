@@ -20,3 +20,10 @@ ppt-auto-capture-config.json
 /ohos/oh_modules/
 /ohos/entry/oh_modules/
 /ohos/local.properties
+
+# HarmonyOS signing material: private keys and profiles must never be committed
+/ohos/signing/*
+!/ohos/signing/README.md
+*.p12
+*.p7b
+*.jks
