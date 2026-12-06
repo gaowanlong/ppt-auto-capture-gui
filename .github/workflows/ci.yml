@@ -50,6 +50,8 @@ jobs:
         run: bash tests/test_macos_dmg_packaging.sh
       - name: Test release workflow contract
         run: bash tests/test_release_workflow.sh
+      - name: Test HarmonyOS signing contract
+        run: bash tests/test_ohos_signing.sh
       - name: Test CI workflow contract
         run: |
           ruby tests/test_ci_workflow.rb

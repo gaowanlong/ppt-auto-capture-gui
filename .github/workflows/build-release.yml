@@ -46,6 +46,7 @@ jobs:
           bash tests/test_release_tag.sh
           bash tests/test_release_notes.sh
           bash tests/test_release_workflow.sh
+          bash tests/test_ohos_signing.sh
           ruby tests/test_ci_workflow.rb
           ruby tests/test_action_runtime_versions.rb
       - name: Check changed Rust formatting
